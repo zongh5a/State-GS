@@ -6,15 +6,15 @@
 
 ![State-GS Model Architecture](assets/model.jpg "State-GS Model")
 
-## 🌟 Overview
+## 📖 Overview
+> While 3D Gaussian Splatting (3DGS) has revolutionized novel view synthesis, its performance is often bottlenecked by heuristic densification strategies. These fixed rules frequently lead to suboptimal Gaussian distributions and noticeable artifacts in under-reconstructed regions. 
+﻿
+**State-GS** is an adaptive Gaussian optimization framework driven by **state-aware feedback**. To overcome the limitations of traditional densification, our method establishes a closed-loop system that autonomously evaluates, schedules, and recycles Gaussian primitives. By dynamically relocating non-contributing Gaussians, State-GS **rapidly breaks through reconstruction blind spots by increasing local sampling density**, thereby effectively mitigating under-reconstruction artifacts and accelerating convergence. Enabled by this feedback regulation mechanism, our approach autonomously determines the appropriate number of Gaussians required. 
 
-> The emergence of 3D Gaussian Splatting (3DGS) has revolutionized novel view synthesis. However, its performance remains constrained by heuristic densification strategies, which tend to result in suboptimal Gaussian distributions and artifacts in under-reconstructed regions. To address these issues, we propose State-GS, an adaptive Gaussian optimization framework driven by state-aware feedback. Specifically, we design a fine-grained state perception mechanism that categorizes Gaussian primitives into four distinct states, namely Converged, Active, Exploratory, and Redundant, based on their opacity and positional gradients. Furthermore, we establish a closed-loop state awareness and feedback regulation mechanism to facilitate the dynamic scheduling and recycling of Gaussian primitives. This method autonomously relocates non-contributing Gaussians to hard-to-reconstruct regions, which enhances local sampling density to overcome optimization bottlenecks and mitigates under-reconstruction artifacts, thereby enhancing scene integrity and fine-detail reconstruction. Additionally, enabled by the feedback regulation mechanism, our approach adaptively determines the appropriate number of Gaussians required for scene representation. Extensive experiments on multiple benchmark datasets demonstrate that our method achieves state-of-the-art rendering performance, notably achieving the highest SSIM scores across all evaluated scenes, validating its superior structural preservation capabilities.
-
-### Key Features
-* We propose State-GS, a closed-loop feedback optimization framework that refines the densification process by substituting fixed heuristic rules with an autonomous regulation strategy, ensuring robust convergence toward high-fidelity representations.
-* We establish a fine-grained state perception mechanism by categorizing primitives into four distinct states, utilizing positional gradients and opacity as feedback signals for real-time status assessment.
-* We implement a dynamic regulation strategy that proactively relocates ineffective Gaussians to reconstruction blind spots, thereby enhancing scene integrity and determining the appropriate number of primitives.
-
+## ✨ Key Features
+* 🔄 **Closed-Loop Feedback Optimization:** We replace fixed heuristic rules with an autonomous, closed-loop feedback framework that refines the densification process, ensuring robust convergence toward high-fidelity representations.
+* 📊 **Fine-Grained State Perception:** Our mechanism categorizes Gaussian primitives into four distinct states—*Converged*, *Active*, *Exploratory*, and *Redundant*—utilizing positional gradients and opacity as real-time feedback signals.
+* 🎯 **Dynamic Regulation & Recycling:** The system proactively identifies ineffective Gaussians and relocates them to hard-to-reconstruct regions. By **increasing local sampling density to rapidly break through blind spots**, this adaptive recycling enhances scene integrity, fine-detail reconstruction, and optimizes the overall primitive count.
 ---
 
 ## ⚙️ Setup & Installation
