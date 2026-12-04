@@ -1,4 +1,4 @@
-import torch, os
+import torch, os, math
 import torch.nn as nn
 import numpy as np
 from plyfile import PlyData, PlyElement
@@ -29,10 +29,14 @@ class GauSplat(torch.nn.Module):
         self.deact_opacity = base.inverse_sigmoid
 
 
+        self.filter_3d_baked = False
+        self.register_buffer('filter_3d', None, persistent=False)
+
         if args.gs_ply is None:
             self.load_for_init(scene)
         else:
             self.load_lastest(args.gs_ply, sh_degree=3)
+        self.compute_3d_filter()
 
 
     def render(self, camera, scale=0):
@@ -47,8 +51,43 @@ class GauSplat(torch.nn.Module):
         rotation, scaling, opacity = \
             self.act_rotation(self._rotation), self.act_scaling(self._scaling), self.act_opacity(self._opacity)
 
+        if self.filter_3d is not None:
+            scaling_sq = scaling.square()
+            filtered_sq = scaling_sq + self.filter_3d.square()
+            opacity = opacity * torch.sqrt(scaling_sq.prod(dim=1) / filtered_sq.prod(dim=1)).unsqueeze(-1)
+            scaling = torch.sqrt(filtered_sq)
         return self._xyz, self._col_dc, self._col_rest, rotation, scaling, opacity
 
+
+    @torch.no_grad()
+    def compute_3d_filter(self):
+        """Compute filter radii from training cameras in rendering coordinates."""
+        if not self.args.use_filter3d or self.filter_3d_baked:
+            self.filter_3d = None
+            return
+        xyz = self._xyz
+        if xyz.shape[0] == 0:
+            self.filter_3d = xyz.new_empty((0, 1))
+            return
+        distance = torch.full((xyz.shape[0],), torch.inf, device=xyz.device, dtype=xyz.dtype)
+        visible = torch.zeros(xyz.shape[0], device=xyz.device, dtype=torch.bool)
+        focal_length = 0.0
+        for camera in self.scene.train_cameras:
+            view = camera.world_view_transform.T.to(device=xyz.device, dtype=xyz.dtype)
+            camera_xyz = xyz @ view[:3, :3].T + view[:3, 3]
+            z = camera_xyz[:, 2]
+            uv_abs = (camera_xyz[:, :2] / z.unsqueeze(-1)).abs()
+            fx = camera.img_width / (2.0 * math.tan(camera.FovX * 0.5))
+            fy = camera.img_height / (2.0 * math.tan(camera.FovY * 0.5))
+            valid = ((z > 0.2) & (uv_abs[:, 0] <= camera.img_width / fx * 0.575)
+                     & (uv_abs[:, 1] <= camera.img_height / fy * 0.575))
+            distance = torch.where(valid, torch.minimum(distance, z), distance)
+            visible |= valid
+            focal_length = max(focal_length, fx)
+        if not visible.any() or focal_length <= 0:
+            raise ValueError('filter3d requires at least one Gaussian visible in a training camera')
+        distance[~visible] = distance[visible].max()
+        self.filter_3d = (distance / focal_length * math.sqrt(0.2)).unsqueeze(-1)
 
     @torch.no_grad()
     def load_for_init(self, scene):
@@ -78,6 +117,11 @@ class GauSplat(torch.nn.Module):
 
         print("Loading:", path)
         plydata = PlyData.read(path)
+        comments = list(plydata.comments)
+        for element in plydata.elements:
+            comments.extend(element.comments)
+        self.filter_3d_baked = any(str(c).strip().lower() == 'filter_3d_baked=1' for c in comments)
+        self.filter_3d = None
 
         xyz = np.stack((np.asarray(plydata.elements[0]["x"]),
                         np.asarray(plydata.elements[0]["y"]),
@@ -128,18 +172,27 @@ class GauSplat(torch.nn.Module):
     def save_gaussian_model(self, iteration, output_path=None, gs_datas=None):
 
         if output_path is None:
+            if self.args.use_filter3d and not self.filter_3d_baked:
+                self.compute_3d_filter()
             xyz = self._xyz.detach().cpu().numpy()
             f_dc = self._col_dc.detach().transpose(1, 2).flatten(
                 start_dim=1).contiguous().cpu().numpy()  # .transpose(1, 2)
             f_rest = self._col_rest.detach().transpose(1, 2).flatten(
                 start_dim=1).contiguous().cpu().numpy()  # .transpose(1, 2)
             rotation = self._rotation.detach().cpu().numpy()
-            scaling = self.deact_scaling(self.act_scaling(self._scaling)).detach().cpu().numpy()
-            opacities = self._opacity.detach().cpu().numpy()
+            if self.filter_3d is not None:
+                _, _, _, _, active_scale, active_opacity = self.get_active_paras()
+                scaling = self.deact_scaling(active_scale).detach().cpu().numpy()
+                eps = torch.finfo(active_opacity.dtype).eps
+                opacities = self.deact_opacity(active_opacity.clamp(eps, 1 - eps)).detach().cpu().numpy()
+            else:
+                scaling = self.deact_scaling(self.act_scaling(self._scaling)).detach().cpu().numpy()
+                opacities = self._opacity.detach().cpu().numpy()
 
-            return xyz, f_dc, f_rest, rotation, scaling, opacities, iteration
+            data = (xyz, f_dc, f_rest, rotation, scaling, opacities, iteration)
+            return data + (True,) if self.filter_3d is not None or self.filter_3d_baked else data
         else:
-            xyz, f_dc, f_rest, rotation, scaling, opacities, iteration = gs_datas
+            xyz, f_dc, f_rest, rotation, scaling, opacities, iteration = gs_datas[:7]
 
         path = os.path.join(output_path, "point_cloud/iteration_{}".format(str(iteration)), "point_cloud.ply")
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -166,7 +219,8 @@ class GauSplat(torch.nn.Module):
         attributes = np.concatenate((xyz, normals, f_dc, f_rest, opacities, scaling, rotation), axis=1)
         elements[:] = list(map(tuple, attributes))
         el = PlyElement.describe(elements, 'vertex')
-        PlyData([el]).write(path)
+        baked = len(gs_datas) > 7 and bool(gs_datas[7])
+        PlyData([el], comments=['filter_3d_baked=1'] if baked else []).write(path)
 
 
 

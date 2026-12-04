@@ -46,6 +46,7 @@ class GSTraining(gausplat.GauSplat):
             # reset grad
             self.denom = torch.zeros(self._xyz.shape[0]).to(self._xyz.device)
             self.xy_gradient_accum = torch.zeros(self._xyz.shape[0]).to(self._xyz.device)
+            self.compute_3d_filter()
 
 
     @torch.no_grad()

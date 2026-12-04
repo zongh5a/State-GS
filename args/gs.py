@@ -10,6 +10,7 @@ class GSArgs(Args):
 
         """ train """
         self.white_background = False
+        self.use_filter3d = False  # Camera-dependent filtering; baked into saved PLY files.
 
         self.grad_threshold = 0.0002
         self.opacity_threshold = 0.005

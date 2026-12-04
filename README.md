@@ -137,3 +137,7 @@ If you find this project useful for your research or work, please consider citin
 }
 ```
 
+
+### Optional 3D Filter
+
+Set `self.use_filter3d = True` in `args/gs.py` to enable camera-dependent 3D filtering (default: `False`). Filtered scales and volume-compensated opacities are used for rendering. The filter is refreshed at state-update intervals and baked into exported PLY parameters. Saved files include `filter_3d_baked=1`; loading them uses the baked parameters directly with either switch setting. Unmarked PLY files are filtered when the option is enabled.
